@@ -1,0 +1,12 @@
+.godot/
+bin/
+obj/
+artifacts/
+local.props
+.sts2-mod-builder.json
+checks/**/bin/
+checks/**/obj/
+checks/**/.godot/
+checks/output/
+checks/*.log
+

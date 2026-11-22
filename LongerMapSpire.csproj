@@ -1,0 +1,30 @@
+<Project Sdk="Godot.NET.Sdk/4.5.1">
+  <Import Project="local.props" Condition="Exists('local.props')" />
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>13.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Sts2DataDir>$(Sts2Dir)\data_sts2_windows_x86_64</Sts2DataDir>
+    <RitsuLibReferenceTarget>0.113.0</RitsuLibReferenceTarget>
+    <Version>0.1.1</Version>
+    <PackageDir>$(MSBuildProjectDirectory)\artifacts\LongerMapSpire</PackageDir>
+  </PropertyGroup>
+  <Import Project="$(RitsuLibDir)\RitsuLib.References.props" Condition="Exists('$(RitsuLibDir)\RitsuLib.References.props')" />
+  <ItemGroup>
+    <Reference Include="sts2" HintPath="$(Sts2DataDir)\sts2.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(Sts2DataDir)\0Harmony.dll" Private="false" />
+    <Reference Include="Steamworks.NET" HintPath="$(Sts2DataDir)\Steamworks.NET.dll" Private="false" />
+    <Compile Remove="checks/**" />
+    <EmbeddedResource Include="Assets/*.svg" />
+  </ItemGroup>
+  <Target Name="ValidateLocalReferences" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(Sts2DataDir)\sts2.dll')" Text="请在 local.props 中配置 Sts2Dir。" />
+    <Error Condition="!Exists('$(RitsuLibDir)\RitsuLib.References.props')" Text="请在 local.props 中配置完整的 RitsuLib 0.6.15 目录。" />
+  </Target>
+  <Target Name="PackageMod" AfterTargets="Build">
+    <MakeDir Directories="$(PackageDir)" />
+    <Copy SourceFiles="$(TargetPath);$(MSBuildProjectDirectory)\LongerMapSpire.json" DestinationFolder="$(PackageDir)" />
+  </Target>
+</Project>

@@ -1,0 +1,10 @@
+config_version=5
+
+[application]
+config/name="LongerMapSpire"
+
+[dotnet]
+project/assembly_name="LongerMapSpire"
+
+[rendering]
+renderer/rendering_method="mobile"

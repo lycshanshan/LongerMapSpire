@@ -1,0 +1,14 @@
+{
+  "id": "LongerMapSpire",
+  "name": "更长的高塔",
+  "author": "lycsh",
+  "description": "自定义额外地图行、房间权重、骷髅首领和追加幕，支持单人普通模式与恐惧模式。",
+  "version": "0.1.1",
+  "min_game_version": "0.113.1",
+  "has_dll": true,
+  "has_pck": false,
+  "affects_gameplay": true,
+  "dependencies": [
+    { "id": "STS2-RitsuLib", "min_version": "0.6.15" }
+  ]
+}

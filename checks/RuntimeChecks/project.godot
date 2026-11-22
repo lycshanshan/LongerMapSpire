@@ -1,0 +1,13 @@
+config_version=5
+
+[application]
+config/name="LongerMapSpireChecks"
+run/main_scene="res://runner.tscn"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="LongerMapSpireChecks"
+
+[dotnet]
+project/assembly_name="RuntimeChecks"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"

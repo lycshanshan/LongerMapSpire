@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup>
+    <Sts2Dir>D:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2</Sts2Dir>
+    <GodotExe>D:\Program Files\Godot_v4.5.1\Godot_v4.5.1-stable_mono_win64_console.exe</GodotExe>
+    <RitsuLibDir>D:\Data\programs\C#\sts2-modding\versions\0.113.1\runtime</RitsuLibDir>
+    <CheckRuntimeDir>D:\Data\programs\C#\sts2-modding\tools\dotnet9</CheckRuntimeDir>
+  </PropertyGroup>
+</Project>
