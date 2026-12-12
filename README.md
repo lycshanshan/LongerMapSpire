@@ -1,6 +1,6 @@
 # 更长的高塔 · LongerMapSpire
 
-适用于《杀戮尖塔 2》0.113.1 的地图模组，支持单人普通模式和恐惧模式，依赖 RitsuLib 0.6.15。
+适用于《杀戮尖塔 2》0.115.0 的地图模组，支持单人普通模式和恐惧模式，依赖 RitsuLib 0.6.19。
 
 - 每幕在关底火堆之前追加 0–100 行地图。
 - 按整数权重分配七类额外房间。
@@ -13,13 +13,13 @@
 
 ## 构建
 
-需要 .NET SDK 9 或 10、Godot 4.5.1 .NET、本地游戏 0.113.1，以及 RitsuLib 0.6.15 的完整运行包。
+需要 .NET SDK 9 或 10、Godot 4.5.1 .NET、本地游戏 0.115.0，以及 RitsuLib 0.6.19 的完整运行包。
 
 ```powershell
 Copy-Item local.props.template local.props
 ```
 
-编辑 `local.props`，填写游戏目录、Godot 可执行文件与 RitsuLib 运行包目录。RitsuLib 目录应包含 `RitsuLib.References.props`、`compat/` 和 `shared/`。
+编辑 `local.props`，填写游戏目录、Godot 可执行文件与 RitsuLib 运行包目录。RitsuLib 0.6.19 在游戏 0.115.0 上自动选用 `compat/0.114.0/`。构建使用同一组程序集，运行包需保留 `RitsuLib.References.props`、`compat/` 和 `shared/`。
 
 ```powershell
 dotnet build LongerMapSpire.csproj -c Release
@@ -29,6 +29,6 @@ dotnet build LongerMapSpire.csproj -c Release
 
 ## 开发资料
 
-- [RitsuLib 0.6.15](https://github.com/BAKAOLC/STS2-RitsuLib/releases/tag/v0.6.15)
+- [RitsuLib 0.6.19](https://github.com/BAKAOLC/STS2-RitsuLib/releases/tag/v0.6.19)
 - [模组开发教程](https://tutorials.sts2modding.com/)
 - [项目状态](docs/ai/process/项目状态.md)

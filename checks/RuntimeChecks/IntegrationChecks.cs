@@ -3,7 +3,9 @@ using LongerMapSpire;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.TestSupport;
 using System.Runtime.CompilerServices;
+using System.Reflection;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Debug;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Saves;
@@ -22,6 +24,7 @@ using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Dread;
 using MegaCrit.Sts2.Core.Multiplayer;
+using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -33,11 +36,12 @@ public static class IntegrationChecks
 {
     private static int _assertions;
     private static int _maps;
+    private static string _releaseInfoPath = null!;
     private static readonly MockGodotFileIo MemorySaves = new("user://LongerMapSpireChecks-memory");
 
-    public static async Task Run()
+    public static async Task Run(string gameDir, Assembly loader)
     {
-        Initialize();
+        Initialize(gameDir, loader);
         CheckMapGeneration();
         await CheckSkullCombat(GameMode.Standard);
         await CheckSkullCombat(GameMode.Dread);
@@ -48,36 +52,47 @@ public static class IntegrationChecks
         GD.Print($"复杂功能检查完成：{_maps} 张地图，{_assertions} 项断言。");
     }
 
-    private static void Initialize()
+    private static void UseGameReleaseInfo(ref string[] __result) => __result = [_releaseInfoPath];
+
+    private static void Initialize(string gameDir, Assembly loader)
     {
+        // 隔离运行的 Godot 与游戏分处两个目录，版本信息取自本次挂载的游戏。
+        _releaseInfoPath = System.IO.Path.Combine(gameDir, "release_info.json");
+        new Harmony("LongerMapSpire.Checks").Patch(
+            AccessTools.Method(typeof(ReleaseInfoManager), "GetPossibleReleaseInfoPaths"),
+            postfix: new HarmonyMethod(typeof(IntegrationChecks), nameof(UseGameReleaseInfo)));
+        Require(ReleaseInfoManager.Instance.SemVer != null, "读取游戏版本信息");
         TestMode.IsOn = true;
         SaveManager.MockInstanceForTesting(new SaveManager(MemorySaves, forceSynchronous: true));
         AccessTools.PropertySetter(typeof(ModManager), nameof(ModManager.State)).Invoke(null, [ModManagerState.Initialized]);
-        RegisterAssembly(typeof(MapRunModel).Assembly, Entry.ModId);
-        RegisterAssembly(typeof(RitsuLibFramework).Assembly, "STS2-RitsuLib");
-        MegaCrit.Sts2.Core.Modding.AssemblyInfo.Init();
+        RegisterAssembly(loader, System.IO.Path.Combine(System.IO.Path.GetDirectoryName(loader.Location)!, "mod_manifest.json"));
+        RegisterAssembly(typeof(MapRunModel).Assembly, ProjectSettings.GlobalizePath("res://../../LongerMapSpire.json"));
         SaveManager.Instance.InitProfileId(1);
         SaveManager.Instance.InitSettingsDataForTest();
         SaveManager.Instance.InitPrefsDataForTest();
-        RitsuLibFramework.Initialize();
+        loader.GetType("STS2RitsuLib.Loader.Bootstrap", true)!.GetMethod("Initialize")!.Invoke(null, null);
         InitializeMod();
         LocManager.Initialize();
+        MegaCrit.Sts2.Core.Modding.AssemblyInfo.Init();
         ModelDb.Init();
         ModelIdSerializationCache.Init();
         ModelDb.InitIds();
         SaveManager.Instance.InitProgressData();
-        if (!Entry.Enabled || !RitsuLibFramework.IsActive)
-            throw new InvalidOperationException("模组或框架初始化失败。");
         GD.Print($"初始化完成，模组启用：{Entry.Enabled}");
     }
 
-    private static void RegisterAssembly(System.Reflection.Assembly assembly, string id)
+    private static void RegisterAssembly(Assembly assembly, string manifestPath)
     {
+        using var stream = System.IO.File.OpenRead(manifestPath);
+        var manifest = ModManifest.ReadFromStream(stream, out var errors);
+        if (manifest == null || errors?.Count > 0)
+            throw new InvalidDataException($"模组清单读取失败：{manifestPath}");
         var mods = (List<Mod>)AccessTools.Field(typeof(ModManager), "_mods").GetValue(null)!;
         mods.Add(new Mod
         {
             path = System.IO.Path.GetDirectoryName(assembly.Location)!,
-            manifest = new ModManifest { id = id, version = "0.1.0" },
+            manifest = manifest,
+            version = SemanticVersion.FromString(manifest.version!),
             state = ModLoadState.Loaded,
             assemblies = [assembly]
         });
@@ -110,8 +125,10 @@ public static class IntegrationChecks
                 var original = run.Act.CreateMap(run, false);
                 var map = Hook.ModifyGeneratedMap(run, original, act);
                 Require(map.GetRowCount() == original.GetRowCount() + extraRows, "额外行数");
+                Require((map.SecondBossMapPoint != null) == (act == 15), "进阶十仅最后一幕生成双首领");
                 Require(Shape(map) == Shape(new SavedActMap(SerializableActMap.FromActMap(map))), "地图拓扑恢复");
                 CheckTopology(map);
+                CheckPointLayout(run, map, extraRows);
                 if (extraRows > 0)
                 {
                     var repeated = Hook.ModifyGeneratedMap(run, run.Act.CreateMap(run, false), act);
@@ -121,6 +138,26 @@ public static class IntegrationChecks
         }
         CheckWeightCases();
         GD.Print($"地图与权重检查完成：{_maps} 张地图。");
+    }
+
+    private static void CheckPointLayout(RunState run, ActMap map, int extraRows)
+    {
+        // 用固定节点尺寸调用游戏的实际排布方法，保留原生的随机偏移。
+        var layoutMethod = AccessTools.Method(typeof(NMapScreen), "LayOutPoints");
+        var sizeType = layoutMethod.GetParameters()[3].ParameterType.GenericTypeArguments[1];
+        var sizes = (System.Collections.IDictionary)Activator.CreateInstance(
+            typeof(Dictionary<,>).MakeGenericType(typeof(MapCoord), sizeType))!;
+        const float height = 64;
+        var size = Activator.CreateInstance(sizeType, height, Vector2.Zero)!;
+        foreach (var point in map.GetAllMapPoints())
+            sizes.Add(point.coord, size);
+        var layout = layoutMethod.Invoke(null, [map, run.Rng.Seed, run.CurrentActIndex, sizes])!;
+        var positions = (IReadOnlyDictionary<MapCoord, Vector2>)AccessTools.Property(layout.GetType(), "GridPointPositions").GetValue(layout)!;
+        var lastRow = map.GetRowCount() - 1;
+        var top = 1280f + height - 2325f * (map.SecondBossMapPoint == null ? 1f : 0.9f) - 150f * extraRows;
+        Require(map.GetPointsInRow(lastRow).All(p => Mathf.Abs(positions[p.coord].Y - top) <= 25.01f), "关底前地图行高度");
+        Require(map.GetAllMapPoints().All(p => p.Children.Where(c => c.coord.row <= lastRow)
+            .All(c => positions[p.coord].Y - positions[c.coord].Y > height)), "相邻地图行的节点无重叠");
     }
 
     private static void CheckWeightCases()
@@ -210,9 +247,9 @@ public static class IntegrationChecks
         var coordinates = entry.Key.Split(',').Select(int.Parse).ToArray();
         var coord = new MapCoord(coordinates[0], coordinates[1]);
         metadata.SkullBosses[entry.Key] = run.Act.BossEncounter.Id;
-        run.AddVisitedMapCoord(coord);
         if (mode == GameMode.Dread)
-            await Hook.AfterActEntered(run);
+            await Hook.BeforeActEntered(run);
+        run.AddVisitedMapCoord(coord);
         var dominion = run.Dominion;
         var room = (CombatRoom)AccessTools.Method(typeof(RunManager), "CreateRoom")
             .Invoke(RunManager.Instance, [RoomType.Elite, MapPointType.Elite, null])!;
@@ -221,6 +258,7 @@ public static class IntegrationChecks
         {
             await run.RunModels.OfType<DreadRunModel>().Single().BeforeRoomEntered(room);
             Require(dominion != null && ReferenceEquals(run.Dominion, dominion), "同名关底首领不移除本幕强化");
+            Require(ReferenceEquals(room.CombatState.Dominion, dominion), "骷髅战斗继承本幕强化");
         }
         room.CombatState.AddPlayer(run.Players[0]);
         room.Encounter.GenerateMonstersWithSlots(run);
@@ -232,6 +270,13 @@ public static class IntegrationChecks
         Require(treasure.RoomType == RoomType.Treasure, "追加幕宝箱房");
         Require(MapVisuals.ExpandHeight(1800) >= 16800, "滚动范围扩展");
         Require(MapVisuals.VisualActIndex(run.CurrentActIndex) == run.CurrentActIndex % 3, "火堆动画阶段");
+        if (mode == GameMode.Dread)
+        {
+            run.AddVisitedMapCoord(run.Map.BossMapPoint.coord);
+            var bossRoom = new CombatRoom(run.Act.BossEncounter.ToMutable(), run);
+            await Hook.BeforeRoomEntered(run, bossRoom);
+            Require(run.Dominion == null && bossRoom.CombatState.Dominion == null, "实际关底首领解除本幕强化");
+        }
     }
 
     private static void CheckCreature(CombatState combat, MonsterModel monster, string? slot)
@@ -302,7 +347,8 @@ public static class IntegrationChecks
             Require(run.CurrentActIndex == act && run.Map != null, "原版追加幕衔接");
             Require(!RunManager.Instance.HasRunEnded, "追加幕结束前保持运行");
             if (mode == GameMode.Dread)
-                Require(run.Dominion != null, "追加幕恐惧强化");
+                Require(run.Dominion != null && run.Dominion.Id == run.Act.DominionBossEncounter.GetDominion()!.Id,
+                    "追加幕强化来自游戏指定的恐惧首领");
         }
         await RunManager.Instance.EnterNextAct();
         Require(run.CurrentRoom is EventRoom { CanonicalEvent: MegaCrit.Sts2.Core.Models.Events.TheArchitect }, "最后一幕衔接终局事件");
@@ -341,5 +387,10 @@ public static class IntegrationChecks
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void InitializeMod() => Entry.Initialize();
+    private static void InitializeMod()
+    {
+        Entry.Initialize();
+        if (!Entry.Enabled || !RitsuLibFramework.IsActive)
+            throw new InvalidOperationException("模组或框架初始化失败。");
+    }
 }

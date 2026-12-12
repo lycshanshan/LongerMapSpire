@@ -15,6 +15,6 @@ $consoleLog = Join-Path $outputDir 'console.log'
 & ([string]$settings.GodotExe) --headless --path (Join-Path $PSScriptRoot 'RuntimeChecks') --log-file (Join-Path $outputDir 'godot.log') *> $consoleLog
 $runtimeExit = $LASTEXITCODE
 $lines = Get-Content -LiteralPath $consoleLog
-$lines | Where-Object { $_ -match '初始化完成|检查完成|CHECKS_PASSED|检查失败|Exception|ERROR:' }
+$lines | Where-Object { $_ -match 'RitsuLib\.Loader\] Host=|map_and_combat\] Patch application complete|初始化完成|检查完成|CHECKS_PASSED|检查失败|Exception|ERROR:' }
 if ($runtimeExit -eq 0 -and 'CHECKS_PASSED' -notin $lines) { throw '运行结束时未收到检查完成标记。' }
 exit $runtimeExit

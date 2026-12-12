@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableDynamicLoading>true</EnableDynamicLoading>
-    <RitsuLibReferenceTarget>0.113.0</RitsuLibReferenceTarget>
+    <RitsuLibReferenceTarget>0.114.0</RitsuLibReferenceTarget>
     <Sts2DataDir>$(Sts2Dir)/data_sts2_windows_x86_64</Sts2DataDir>
   </PropertyGroup>
   <Import Project="$(RitsuLibDir)/RitsuLib.References.props" />
@@ -14,6 +14,5 @@
     <Reference Include="sts2" HintPath="$(Sts2DataDir)/sts2.dll" Private="true" />
     <Reference Include="0Harmony" HintPath="$(Sts2DataDir)/0Harmony.dll" Private="true" />
     <Reference Include="Steamworks.NET" HintPath="$(Sts2DataDir)/Steamworks.NET.dll" Private="true" />
-    <None Include="$(RitsuLibDir)/compat/0.113.0/*.dll;$(RitsuLibDir)/shared/*.dll" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

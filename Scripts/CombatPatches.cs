@@ -44,13 +44,13 @@ public sealed class SkullDominionPatch : IPatchMethod
     public static string PatchId => "skull_dominion";
     public static string Description => "骷髅房保留本幕恐惧强化";
     public static bool IsCritical => true;
-    public static ModPatchTarget[] GetTargets() => [new(typeof(DreadRunModel), nameof(DreadRunModel.BeforeRoomEntered))];
+    public static ModPatchTarget[] GetTargets() => [new(typeof(DreadRunModel), "RemoveDominionIfRoomIsBoss")];
 
-    public static bool Prefix(AbstractRoom room, ref Task __result)
+    public static bool Prefix(AbstractRoom room, ref bool __result)
     {
         if (room is not CombatRoom combat || !RunData.IsSkullRoom(combat))
             return true;
-        __result = Task.CompletedTask;
+        __result = false;
         return false;
     }
 }

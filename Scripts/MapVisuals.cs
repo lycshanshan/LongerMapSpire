@@ -147,11 +147,14 @@ public sealed class MapDrawingViewportPatch : IPatchMethod
 
 public sealed class MapLayoutPatch : IPatchMethod
 {
+    private const string PointLayout = "LayOutPoints";
+
     public static string PatchId => "map_layout";
     public static string Description => "加长地图布局与滚动范围";
     public static bool IsCritical => true;
     public static ModPatchTarget[] GetTargets() =>
     [
+        new(typeof(NMapScreen), PointLayout),
         new(typeof(NMapScreen), nameof(NMapScreen.SetMap)),
         new(typeof(NMapScreen), "UpdateScrollPosition"),
         new(typeof(NMapScreen), "GetRowScrollPos")
@@ -159,21 +162,34 @@ public sealed class MapLayoutPatch : IPatchMethod
 
     public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
     {
-        var result = new List<CodeInstruction>();
-        var matches = 0;
-        var layout = __originalMethod.Name == nameof(NMapScreen.SetMap);
-        foreach (var instruction in instructions)
+        var method = __originalMethod.Name;
+        List<float> heights = method switch
         {
-            result.Add(instruction);
-            if (instruction.opcode != OpCodes.Ldc_R4 || instruction.operand is not float value)
+            PointLayout => [2325f],
+            nameof(NMapScreen.SetMap) => [-1980f, -2280f],
+            "UpdateScrollPosition" => [1800f, 1800f],
+            "GetRowScrollPos" => [1800f],
+            _ => throw new InvalidOperationException($"未知地图布局方法：{method}")
+        };
+        var expand = AccessTools.Method(typeof(MapVisuals), nameof(MapVisuals.ExpandHeight));
+        var result = instructions.ToList();
+        for (var i = 0; i < result.Count; i++)
+        {
+            var instruction = result[i];
+            if (instruction.opcode != OpCodes.Ldc_R4 || instruction.operand is not float value || !heights.Remove(value))
                 continue;
-            if (layout ? value is not (2325f or -1980f or -2280f) : value != 1800f)
-                continue;
-            result.Add(new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(MapVisuals), nameof(MapVisuals.ExpandHeight))));
-            matches++;
+
+            // 双首领间距只压缩原有地图，新增高度与纸张、滚动范围保持一致。
+            if (method is PointLayout or nameof(NMapScreen.SetMap))
+            {
+                if (i + 2 >= result.Count || !result[i + 1].IsLdloc() || result[i + 2].opcode != OpCodes.Mul)
+                    throw new InvalidOperationException($"地图间距计算发生变化：{method}");
+                i += 2;
+            }
+            result.Insert(++i, new CodeInstruction(OpCodes.Call, expand));
         }
-        if (matches != (layout ? 3 : __originalMethod.Name == "UpdateScrollPosition" ? 2 : 1))
-            throw new InvalidOperationException($"地图布局接口发生变化：{__originalMethod.Name}");
+        if (heights.Count != 0)
+            throw new InvalidOperationException($"地图布局接口发生变化：{method}");
         return result;
     }
 }
